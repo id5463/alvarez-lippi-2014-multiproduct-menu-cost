@@ -162,7 +162,8 @@ lemma sinPowIntegral_eq_betaIntegral {n : ℕ} (hn : 2 ≤ n) :
     sinPowIntegral_eq_Gamma_div (n - 2), Nat.cast_sub hn]
   push_cast
   dsimp only [v]
-  congr 2 <;> ring
+  refine congrArg₂ (· / ·) (congrArg (Real.sqrt π * ·) (congrArg Real.Gamma ?_))
+    (congrArg Real.Gamma ?_) <;> ring
 
 lemma tendsto_natCast_mul_sinPowIntegral_sq :
     Tendsto (fun m : ℕ => (m : ℝ) * (sinPowIntegral m) ^ 2) atTop (𝓝 (2 * π)) := by
@@ -475,7 +476,8 @@ lemma intervalIntegral_pow_trig_reduction {n : ℕ} (hn3 : 3 ≤ n) {ybar : ℝ}
       [[(-π / 2 : ℝ), π / 2]] := by
     intro θ hθ
     rw [uIcc_of_le (by linarith [Real.pi_pos])] at hθ
-    have hcos_nonneg : 0 ≤ Real.cos θ := Real.cos_nonneg_of_mem_Icc hθ
+    have hθ' : θ ∈ Icc (-(π / 2)) (π / 2) := by simpa [neg_div] using hθ
+    have hcos_nonneg : 0 ≤ Real.cos θ := Real.cos_nonneg_of_mem_Icc hθ'
     dsimp only [Function.comp_apply, g, f, f']
     have hsub_cos : 1 - (Real.sqrt ybar * Real.sin θ) ^ 2 / ybar = Real.cos θ ^ 2 := by
       rw [mul_pow, Real.sq_sqrt hybar.le]
@@ -483,7 +485,7 @@ lemma intervalIntegral_pow_trig_reduction {n : ℕ} (hn3 : 3 ≤ n) {ybar : ℝ}
       linarith [Real.sin_sq_add_cos_sq θ]
     have hrpow_cos : (Real.cos θ ^ 2) ^ (((n : ℝ) - 3) / 2) = Real.cos θ ^ (n - 3) := by
       rw [← Real.rpow_natCast (Real.cos θ) 2, ← Real.rpow_mul hcos_nonneg]
-      have hexp : (2 : ℝ) * (((n : ℝ) - 3) / 2) = ((n - 3 : ℕ) : ℝ) := by
+      have hexp : ((2 : ℕ) : ℝ) * (((n : ℝ) - 3) / 2) = ((n - 3 : ℕ) : ℝ) := by
         rw [Nat.cast_sub hn3]
         push_cast
         ring
@@ -528,7 +530,7 @@ lemma integral_n2_moment {ybar : ℝ} (hybar : 0 < ybar) (k : ℕ) :
     have hdiv : (x / Real.sqrt ybar) ^ 2 = x ^ 2 / ybar := by
       rw [div_pow, Real.sq_sqrt hybar.le]
     rw [hdiv, div_pow, ← mul_assoc, mul_div_cancel₀ _ (pow_ne_zero k hsqrt_ne)]
-  rw [intervalIntegral.integral_congr hcongr, intervalIntegral.integral_comp_div hsqrt_ne]
+  rw [intervalIntegral.integral_congr hcongr, intervalIntegral.integral_comp_div f hsqrt_ne]
   have ha : -Real.sqrt ybar / Real.sqrt ybar = -1 := by field_simp
   have hb : Real.sqrt ybar / Real.sqrt ybar = 1 := by field_simp
   rw [ha, hb, smul_eq_mul]
@@ -539,10 +541,10 @@ lemma integral_n2_moment {ybar : ℝ} (hybar : 0 < ybar) (k : ℕ) :
 /-- **Proposition 5(a)**: For every `n ≥ 1` and `ybar > 0`, the marginal price-change
 distribution has total mass `1` (and `f_n` integrates to `1` on `[-√ybar, √ybar]` for `n ≥ 2`). -/
 theorem price_change_density_integrates_one (n : ℕ) (hn : 1 ≤ n) {ybar : ℝ} (hybar : 0 < ybar) :
-    ∫ x : ℝ, (1 : ℝ) ∂priceChangeMeasure n ybar = 1 ∧
+    ∫ _x : ℝ, (1 : ℝ) ∂priceChangeMeasure n ybar = 1 ∧
       (2 ≤ n → ∫ x in (-Real.sqrt ybar)..(Real.sqrt ybar), priceChangeDensity n ybar x = 1) := by
   have hsqrt_pos : 0 < Real.sqrt ybar := Real.sqrt_pos.mpr hybar
-  have hev_mass : ∫ x : ℝ, (1 : ℝ) ∂priceChangeMeasure n ybar = 1 := by
+  have hev_mass : ∫ _x : ℝ, (1 : ℝ) ∂priceChangeMeasure n ybar = 1 := by
     rw [integral_priceChangeMeasure n hn hybar]
     by_cases h1 : n = 1
     · subst h1
@@ -612,7 +614,6 @@ theorem price_change_second_moment (n : ℕ) (hn : 1 ≤ n) {ybar : ℝ} (hybar 
         have hsq_ne : Real.sqrt ybar ≠ 0 := hsqrt_pos.ne'
         push_cast
         field_simp [hsq_ne, Real.pi_pos.ne']
-        ring
       · have hn3 : 3 ≤ n := by omega
         have hred := intervalIntegral_pow_trig_reduction hn3 hybar 2
         have hcos2 : (∫ φ in (0 : ℝ)..π, (-Real.cos φ) ^ 2 * Real.sin φ ^ (n - 2)) =
@@ -624,6 +625,7 @@ theorem price_change_second_moment (n : ℕ) (hn : 1 ≤ n) {ybar : ℝ} (hybar 
           have heq : EqOn (fun φ : ℝ => (-Real.cos φ) ^ 2 * Real.sin φ ^ (n - 2))
               (fun φ : ℝ => Real.sin φ ^ (n - 2) - Real.sin φ ^ n) [[(0 : ℝ), π]] := by
             intro φ _
+            dsimp only
             rw [neg_sq]
             have hsc : Real.cos φ ^ 2 = 1 - Real.sin φ ^ 2 := by
               linarith [Real.sin_sq_add_cos_sq φ]
@@ -705,6 +707,7 @@ theorem price_change_fourth_moment (n : ℕ) (hn : 1 ≤ n) {ybar : ℝ} (hybar 
               (fun φ : ℝ => Real.sin φ ^ (n - 2) - 2 * Real.sin φ ^ n + Real.sin φ ^ (n + 2))
               [[(0 : ℝ), π]] := by
             intro φ _
+            dsimp only
             have hneg4 : (-Real.cos φ) ^ 4 = (Real.cos φ ^ 2) ^ 2 := by ring
             have hsc : Real.cos φ ^ 2 = 1 - Real.sin φ ^ 2 := by
               linarith [Real.sin_sq_add_cos_sq φ]
@@ -854,10 +857,8 @@ theorem standardized_price_change_tendsto_gaussian {ybar : ℝ} (hybar : 0 < yba
       have h := ((hasDerivAt_id (0 : ℝ)).const_mul (-(z ^ 2))).const_add 1
       refine (h.congr_of_eventuallyEq (Eventually.of_forall fun u => by simp; ring)).congr_deriv ?_
       ring
-    have hlog : HasDerivAt Real.log (1 - z ^ 2 * 0)⁻¹ (1 - z ^ 2 * 0) :=
-      Real.hasDerivAt_log (by norm_num)
-    have hφ : HasDerivAt (fun u : ℝ => Real.log (1 - z ^ 2 * u)) (-(z ^ 2)) 0 := by
-      simpa using hlog.comp 0 hlin
+    have hφ : HasDerivAt (fun u : ℝ => Real.log (1 - z ^ 2 * u)) (-(z ^ 2)) 0 :=
+      (hlin.log (by norm_num)).congr_deriv (by simp)
     have hslope := hφ.tendsto_slope_zero_right
     have hinv_nat : Tendsto (fun n : ℕ => (n : ℝ)⁻¹) atTop (𝓝[>] (0 : ℝ)) :=
       tendsto_inv_atTop_nhdsGT_zero.comp tendsto_natCast_atTop_atTop
@@ -873,7 +874,6 @@ theorem standardized_price_change_tendsto_gaussian {ybar : ℝ} (hybar : 0 < yba
         filter_upwards [eventually_ge_atTop 1] with n hn
         have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
         field_simp
-        ring
       refine Tendsto.congr' (hev.mono fun _ h => h.symm) ?_
       have hdiv : Tendsto (fun n : ℕ => (3 : ℝ) / (2 * (n : ℝ))) atTop (𝓝 0) :=
         tendsto_const_nhds.div_atTop
@@ -888,7 +888,8 @@ theorem standardized_price_change_tendsto_gaussian {ybar : ℝ} (hybar : 0 < yba
         filter_upwards [eventually_ge_atTop 1] with n hn
         have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
         field_simp
-      exact (hprod.congr' hev).trans (by convert rfl using 1; ring)
+      rw [show -(z ^ 2) / 2 = (1 / 2 : ℝ) * -(z ^ 2) by ring]
+      exact hprod.congr' hev
     have hexp := Real.continuous_exp.continuousAt.tendsto.comp harg
     obtain ⟨N, hN⟩ := exists_nat_gt (z ^ 2)
     refine hexp.congr' ?_
@@ -898,7 +899,7 @@ theorem standardized_price_change_tendsto_gaussian {ybar : ℝ} (hybar : 0 < yba
     have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
     have hzn : z ^ 2 < (n : ℝ) := lt_of_lt_of_le hN (by exact_mod_cast hNn)
     have hbase : 0 < 1 - z ^ 2 / (n : ℝ) := sub_pos.mpr ((div_lt_one hn_pos).mpr hzn)
-    exact (Real.rpow_def_of_pos hbase _).symm
+    rw [Function.comp_apply, Real.rpow_def_of_pos hbase (((n : ℝ) - 3) / 2), mul_comm]
   -- Step 3: Multiply the two limits.
   refine (hS_lim.mul hexp_lim).congr' ?_
   filter_upwards [eventually_ge_atTop 1] with n hn

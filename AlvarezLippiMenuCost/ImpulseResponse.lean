@@ -33,7 +33,7 @@ Formalization of Propositions 6 and 7 of Alvarez & Lippi (2014),
 
 noncomputable section
 
-open scoped Real Topology ENNReal Interval
+open scoped Real Topology ENNReal Interval InnerProductSpace Laplacian
 open Filter Set MeasureTheory InnerProductSpace
 
 namespace AlvarezLippiMenuCost
@@ -215,7 +215,7 @@ theorem cir_pde_exact_solution (n : ℕ) (hn : 0 < n) {σ ybar : ℝ} (hσ : σ 
         cont := (innerSL ℝ).continuous }
     let ℓ : EuclideanSpace ℝ (Fin n) →L[ℝ] ℝ := innerSL ℝ (b i₀)
     have hℓ_apply : ∀ x : EuclideanSpace ℝ (Fin n), ℓ x = x i₀ := fun x =>
-      EuclideanSpace.basisFun_inner x i₀
+      EuclideanSpace.basisFun_inner (ι := Fin n) (𝕜 := ℝ) x i₀
     let K : ℝ := ((n : ℝ) + 2) * σ ^ 2
     have hinnerCLM_apply : ∀ x y : EuclideanSpace ℝ (Fin n), innerCLM x y = ⟪x, y⟫_ℝ :=
       fun _ _ => rfl
@@ -230,32 +230,32 @@ theorem cir_pde_exact_solution (n : ℕ) (hn : 0 < n) {σ ybar : ℝ} (hσ : σ 
         refine (hns.congr_of_eventuallyEq (Eventually.of_forall fun _ => by simp [sub_eq_add_neg])).congr_fderiv ?_
         ext w
         simp [hinnerCLM_apply]
-      have h_mul := (h_sub.mul ℓ.hasFDerivAt).div_const K
+      have h_mul := (h_sub.mul ℓ.hasFDerivAt).const_mul (K⁻¹)
+      have h_mul' :
+          fderiv ℝ (fun w : EuclideanSpace ℝ (Fin n) => K⁻¹ * ((ybar - ‖w‖ ^ 2) * ℓ w)) x =
+            K⁻¹ • ((ybar - ‖x‖ ^ 2) • ℓ + ℓ x • -(2 • innerCLM x)) :=
+        h_mul.fderiv
       have h_eq : cirKernelEuclid n hn σ ybar =
-          fun w : EuclideanSpace ℝ (Fin n) => ((ybar - ‖w‖ ^ 2) * ℓ w) / K := by
+          fun w : EuclideanSpace ℝ (Fin n) => K⁻¹ * ((ybar - ‖w‖ ^ 2) * ℓ w) := by
         ext w
         unfold cirKernelEuclid K
-        rw [hℓ_apply w]
-      rw [h_eq, h_mul.fderiv]
-      simp [hinnerCLM_apply, smul_eq_mul]
+        rw [hℓ_apply w, div_eq_inv_mul]
+      rw [h_eq, h_mul']
+      simp [hinnerCLM_apply, smul_eq_mul, div_eq_mul_inv]
       ring
     have h_coeff1 : HasFDerivAt (fun x : EuclideanSpace ℝ (Fin n) => (ybar - ‖x‖ ^ 2) / K)
         ((-2 / K) • innerCLM p) p := by
-      have hns := (((hasStrictFDerivAt_norm_sq p).hasFDerivAt.neg).const_add ybar).div_const K
-      refine (hns.congr_of_eventuallyEq (Eventually.of_forall fun _ => by simp [sub_eq_add_neg])).congr_fderiv ?_
+      have hns := (((hasStrictFDerivAt_norm_sq p).hasFDerivAt.neg).const_add ybar).const_mul (K⁻¹)
+      refine (hns.congr_of_eventuallyEq (Eventually.of_forall fun w => by dsimp; ring)).congr_fderiv ?_
       ext w
-      simp [hinnerCLM_apply]
+      simp [hinnerCLM_apply, div_eq_mul_inv]
       ring
     have h_coeff2 : HasFDerivAt (fun x : EuclideanSpace ℝ (Fin n) => (2 * ℓ x) / K)
-        ((2 / K) • ℓ) p := by
-      have hl := (ℓ.hasFDerivAt.const_mul (2 : ℝ)).div_const K
-      refine (hl.congr_of_eventuallyEq (Eventually.of_forall fun _ => by dsimp)).congr_fderiv ?_
-      ext w
-      simp
-      ring
+        ((2 / K) • ℓ) p :=
+      (ℓ.hasFDerivAt.const_mul (2 / K)).congr_of_eventuallyEq (Eventually.of_forall fun w => by dsimp; ring)
     have h_term1 : HasFDerivAt (fun x : EuclideanSpace ℝ (Fin n) => ((ybar - ‖x‖ ^ 2) / K) • ℓ)
-        (((-2 / K) • innerCLM p).smulRight ℓ) p := by
-      simpa using h_coeff1.smul (hasFDerivAt_const ℓ p)
+        (((-2 / K) • innerCLM p).smulRight ℓ) p :=
+      h_coeff1.smul_const ℓ
     have h_term2 : HasFDerivAt (fun x : EuclideanSpace ℝ (Fin n) => ((2 * ℓ x) / K) • innerCLM x)
         (((2 * ℓ p) / K) • innerCLM + ((2 / K) • ℓ).smulRight (innerCLM p)) p :=
       h_coeff2.smul innerCLM.hasFDerivAt
@@ -263,7 +263,12 @@ theorem cir_pde_exact_solution (n : ℕ) (hn : 0 < n) {σ ybar : ℝ} (hσ : σ 
         fderiv ℝ (fderiv ℝ (cirKernelEuclid n hn σ ybar)) p =
           (((-2 / K) • innerCLM p).smulRight ℓ) -
             (((2 * ℓ p) / K) • innerCLM + ((2 / K) • ℓ).smulRight (innerCLM p)) := by
-      rw [h_fderiv1, (h_term1.sub h_term2).fderiv]
+      have hsub : fderiv ℝ (fun x : EuclideanSpace ℝ (Fin n) =>
+          ((ybar - ‖x‖ ^ 2) / K) • ℓ - ((2 * ℓ x) / K) • innerCLM x) p =
+          (((-2 / K) • innerCLM p).smulRight ℓ) -
+            (((2 * ℓ p) / K) • innerCLM + ((2 / K) • ℓ).smulRight (innerCLM p)) :=
+        (h_term1.sub h_term2).fderiv
+      rw [h_fderiv1, hsub]
     have h_each : ∀ i : Fin n,
         iteratedFDeriv ℝ 2 (cirKernelEuclid n hn σ ybar) p ![b i, b i] =
           -(4 / K) * ⟪b i, p⟫_ℝ * ⟪b i₀, b i⟫_ℝ - ((2 * p i₀) / K) := by
@@ -284,10 +289,12 @@ theorem cir_pde_exact_solution (n : ℕ) (hn : 0 < n) {σ ybar : ℝ} (hσ : σ 
         intro i
         by_cases hi : i = i₀
         · subst hi
-          simp [real_inner_self_eq_norm_sq, b.orthonormal.1 i₀]
+          simp [b.orthonormal.1 i₀]
         · simp [hi, b.orthonormal.2 (Ne.symm hi)]
-      simp_rw [hite, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-        EuclideanSpace.basisFun_inner]
+      simp_rw [hite, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq']
+      simp only [Finset.mem_univ, ↓reduceIte]
+      change -(4 / K) * ℓ p = -(4 / K) * p i₀
+      rw [hℓ_apply p]
     rw [hsum_cross]
     dsimp only [K]
     have hn2 : (n : ℝ) + 2 ≠ 0 := by positivity
@@ -360,6 +367,7 @@ lemma intervalIntegrable_arcsin_moment_two :
     have hsq_ne : Real.sqrt (1 - u ^ 2) ≠ 0 := hsq_pos.ne'
     field_simp [hsq_ne]
     rw [Real.sq_sqrt hsub.le]
+    simp only [id_eq]
     ring
   · intro u hu
     rw [min_eq_left (by norm_num : (-1 : ℝ) ≤ 1), max_eq_right (by norm_num : (-1 : ℝ) ≤ 1)] at hu
@@ -405,7 +413,6 @@ lemma sq_mul_priceChangeDensity_intervalIntegrable {n : ℕ} (hn2 : 2 ≤ n) {y 
       rw [mul_pow, inv_pow, Real.sq_sqrt hy.le, div_eq_mul_inv]
     rw [show (((2 : ℕ) : ℝ) - 3) / 2 = -1 / 2 by norm_num, hdiv]
     field_simp [hy.ne']
-    ring
   · have hn3 : 3 ≤ n := by omega
     have hcont : Continuous (fun x : ℝ => x ^ 2 * priceChangeDensity n y x) := by
       refine (continuous_pow 2).mul ?_
@@ -467,7 +474,6 @@ theorem cir_exact_formula (n : ℕ) (hn : 1 ≤ n) {σ ybar : ℝ}
     have hn2_ne : (n : ℝ) + 2 ≠ 0 := by positivity
     have hσ2_ne : σ ^ 2 ≠ 0 := pow_ne_zero 2 hσ.ne'
     field_simp
-    ring
   have h1 : IntervalIntegrable (stationaryDensity n ybar) volume 0 ybar :=
     (stationary_density_integrates_one n hn hybar).1
   have h2 : IntervalIntegrable (fun y : ℝ => y * stationaryDensity n ybar y) volume 0 ybar :=
@@ -616,47 +622,71 @@ theorem alvarez_lippi_concrete_witness :
   have hw1_na : adjustmentFrequency 1 1 1 = 1 := by
     unfold adjustmentFrequency
     norm_num
-  have hw1_cv := duration_variance_and_cv 1 (by norm_num) (one_pos) (one_pos)
-  have hw1_kurt := price_change_kurtosis 1 (by norm_num) (one_pos)
-  have hw1_cir := (cir_exact_formula 1 (by norm_num) (one_pos) (one_pos)).1
+  have hw1_cv : durationCVSq 1 1 1 = 2 / 3 := by
+    rw [(duration_variance_and_cv 1 (by norm_num) one_pos one_pos).2.1]
+    norm_num
+  have hw1_kurt : priceChangeKurtosis 1 1 = 1 := by
+    rw [price_change_kurtosis 1 (by norm_num) one_pos]
+    norm_num
+  have hw1_cir : cirExact 1 1 1 = 1 / 6 := by
+    rw [(cir_exact_formula 1 (by norm_num) one_pos one_pos).1]
+    norm_num
   -- Witness 2 proofs
   have hsqrt2_pos : 0 < Real.sqrt 2 := Real.sqrt_pos.mpr two_pos
   have hw2_ybar : ergodicThreshold 2 2 1 (1 / 2) = Real.sqrt 2 := by
     unfold ergodicThreshold
     norm_num
-  have hw2_ey := (stationary_expected_sq_gap 2 (by norm_num) hsqrt2_pos).2
-  have hw2_cv := duration_variance_and_cv 2 (by norm_num) one_pos hsqrt2_pos
-  have hw2_kurt := price_change_kurtosis 2 (by norm_num) hsqrt2_pos
-  have hw2_suff := (cir_kurtosis_sufficient_statistic 2 (by norm_num) one_pos hsqrt2_pos).2
+  have hw2_ey :
+      (∫ y in (0 : ℝ)..Real.sqrt 2, y * stationaryDensity 2 (Real.sqrt 2) y) = Real.sqrt 2 / 4 := by
+    rw [(stationary_expected_sq_gap 2 (by norm_num) hsqrt2_pos).2]
+    ring
+  have hw2_cv : durationCVSq 2 1 (Real.sqrt 2) = 1 / 2 := by
+    rw [(duration_variance_and_cv 2 (by norm_num) one_pos hsqrt2_pos).2.1]
+    norm_num
+  have hw2_kurt : priceChangeKurtosis 2 (Real.sqrt 2) = 3 / 2 := by
+    rw [price_change_kurtosis 2 (by norm_num) hsqrt2_pos]
+    norm_num
+  have hw2_suff : 6 * adjustmentFrequency 2 1 (Real.sqrt 2) * cirExact 2 1 (Real.sqrt 2) = 3 / 2 := by
+    rw [(cir_kurtosis_sufficient_statistic 2 (by norm_num) one_pos hsqrt2_pos).2, hw2_kurt]
   -- Witness 3 proofs
   have hw3_ybar : ergodicThreshold 4 3 1 (1 / 2) = Real.sqrt 2 := by
     unfold ergodicThreshold
     norm_num
-  have hw3_ey := (stationary_expected_sq_gap 4 (by norm_num) hsqrt2_pos).2
-  have hw3_cv := duration_variance_and_cv 4 (by norm_num) one_pos hsqrt2_pos
-  have hw3_kurt := price_change_kurtosis 4 (by norm_num) hsqrt2_pos
-  have hw3_suff := (cir_kurtosis_sufficient_statistic 4 (by norm_num) one_pos hsqrt2_pos).2
+  have hw3_ey :
+      (∫ y in (0 : ℝ)..Real.sqrt 2, y * stationaryDensity 4 (Real.sqrt 2) y) = Real.sqrt 2 / 3 := by
+    rw [(stationary_expected_sq_gap 4 (by norm_num) hsqrt2_pos).2]
+    ring
+  have hw3_cv : durationCVSq 4 1 (Real.sqrt 2) = 1 / 3 := by
+    rw [(duration_variance_and_cv 4 (by norm_num) one_pos hsqrt2_pos).2.1]
+    norm_num
+  have hw3_kurt : priceChangeKurtosis 4 (Real.sqrt 2) = 2 := by
+    rw [price_change_kurtosis 4 (by norm_num) hsqrt2_pos]
+    norm_num
+  have hw3_suff : 6 * adjustmentFrequency 4 1 (Real.sqrt 2) * cirExact 4 1 (Real.sqrt 2) = 2 := by
+    rw [(cir_kurtosis_sufficient_statistic 4 (by norm_num) one_pos hsqrt2_pos).2, hw3_kurt]
   -- Witness 4 proofs
   have hw4_sp := discountedThreshold_spec 2 (by norm_num) (B := 2) (σ := 1) (ψ := 1) (r := 1)
     two_pos one_pos one_pos one_pos
   have hw4_exists := discounted_smooth_pasting_exists_unique 2 (by norm_num)
     (B := 2) (σ := 1) (ψ := 1) (r := 1) two_pos one_pos one_pos one_pos
-  rcases hw4_exists with ⟨ybarr, hybarr_pos, _, v₀, _, _, hvm, hsp, _, _⟩
-  have hybarr_eq : ybarr = discountedThreshold 2 2 1 1 1 := by
-    obtain ⟨ybarr_spec_pos, hybarr_spec_eq⟩ := hw4_sp
-    obtain ⟨_, huniq, _, _, _, _, _, _⟩ :=
-      discounted_smooth_pasting_exists_unique 2 (by norm_num)
-        (B := 2) (σ := 1) (ψ := 1) (r := 1) two_pos one_pos one_pos one_pos
-    exact (huniq ybarr hybarr_pos (by
-      have hy_eq : freeBoundaryGap 2 2 1 1 ybarr = 1 := by
-        obtain ⟨h1, h2⟩ := (freeBoundaryGap_eq_rescaled 2 (by norm_num) one_pos one_pos hybarr_pos.le).symm ▸ True.intro
-        sorry
-      exact sorry)).symm.trans sorry
-  refine ⟨⟨hw1_ybar, hw1_cstar, hw1_na, ?_, ?_, ?_⟩,
-    ⟨hw2_ybar, ?_, ?_, ?_, ?_⟩,
-    ⟨hw3_ybar, ?_, ?_, ?_, ?_⟩,
-    ⟨hw4_sp.1, hw4_sp.2, ?_⟩⟩
-  all_goals sorry
+  rcases hw4_exists with ⟨ybarr, hybarr_prop, _⟩
+  have hybarr_pos : 0 < ybarr := hybarr_prop.1
+  have hybarr_gap : freeBoundaryGap 2 2 1 1 ybarr = 1 := hybarr_prop.2.1
+  have hmono := freeBoundaryGap_strictMonoOn 2 (by norm_num)
+    (B := 2) (σ := 1) (r := 1) two_pos one_pos one_pos
+  have hybarr_eq : discountedThreshold 2 2 1 1 1 = ybarr :=
+    hmono.injOn hw4_sp.1.le hybarr_pos.le (hw4_sp.2.trans hybarr_gap.symm)
+  have hw4_val : ∃ v₀ : ℝ,
+      discountedValue 2 2 1 1 v₀ (discountedThreshold 2 2 1 1 1) = v₀ + 1 ∧
+      deriv (discountedValue 2 2 1 1 v₀) (discountedThreshold 2 2 1 1 1) = 0 := by
+    rw [hybarr_eq]
+    have hrest := hybarr_prop.2.2
+    dsimp only at hrest
+    exact ⟨_, hrest.1, hrest.2.1⟩
+  exact ⟨⟨hw1_ybar, hw1_cstar, hw1_na, hw1_cv, hw1_kurt, hw1_cir⟩,
+    ⟨hw2_ybar, hw2_ey, hw2_cv, hw2_kurt, hw2_suff⟩,
+    ⟨hw3_ybar, hw3_ey, hw3_cv, hw3_kurt, hw3_suff⟩,
+    ⟨hw4_sp.1, hw4_sp.2, hw4_val⟩⟩
 
 end ConcreteWitnesses
 
